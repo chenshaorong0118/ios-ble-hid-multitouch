@@ -1,0 +1,16 @@
+NOTICE
+
+ios-ble-hid-multitouch (Part of iHIDCore)
+Copyright (C) 2026 chenshaorong0118
+
+This firmware is an independent implementation of a 5-contact BLE HID
+Touch Screen Digitizer (Usage Page 0x0D) with clean-lift state tracking,
+4-orientation coordinate inversion for iPadOS/iOS, native multi-touch
+gesture synthesis, and Consumer Control Home navigation.
+
+Acknowledgements:
+- The Accessibility Zoom (1x) + HID Touch Screen Digitizer discovery on
+  unjailbroken iOS was inspired by prior community exploration such as
+  IceScreenTouch (MIT).
+- Built on the USB-IF HID Usage Tables (Digitizer Page 0x0D / Consumer
+  Page 0x0C), ESP32 Arduino Core, and NimBLE-Arduino (Apache-2.0).
