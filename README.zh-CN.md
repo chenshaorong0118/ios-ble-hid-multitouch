@@ -49,6 +49,26 @@ https://github.com/user-attachments/assets/e034ce63-8705-4356-81f0-5c525b7399fe
 
 ---
 
+## 底层原理解析（为什么只要开 1× 缩放就行？）
+
+很多人第一次看到“开启缩放”会误以为是用放大镜去移动和点击——**完全不是！**
+
+- **缩放（1×）只是开启系统路由的“门阀开关”**：默认情况下，iOS 会丢弃外部蓝牙/USB HID 触控屏（`Usage Page 0x0D, Usage 0x04`）发来的报告。但只要打开 **辅助功能 › 缩放**（倍率保持 **1×**，画面零放大、零视觉变化），iOS 的辅助触控事件路由管线会被激活，直接把外设发来的标准 HID 触控屏报告翻译为**真手指 `UITouch` 事件**派发给前台 App。
+- **不需要“移动鼠标光标”——每一帧直接发送绝对坐标手指状态**：ESP32 每帧发一个 31 字节的 BLE HID 报告，内含最多 5 根手指的 `[TipSwitch(按下/抬起), ContactID(0..4), X(0..10000), Y(0..10000)] + ContactCount`：
+  - **点击 & 激活输入框**：在目标输入框坐标 `(x, y)` 发 `Tip=1`（按下）→ 保持 ~45 ms → 在同一 `(x, y)` 发 `Tip=0`（抬起）→ 发 `ContactCount=0`。对 iOS 和 App 来说这等同于**真人手指点了一下输入框**，光标会立刻聚焦激活。
+  - **滑动 / 拖动**：保持 `Tip=1`，每 ~12 ms 连续发送沿路径插值的 `(x, y)`，终点再原位发 `Tip=0` 抬起。
+  - **多指手势（缩放 / 旋转 / 5 指）**：在同一帧 31 字节报告里同时填入 2–5 个 `ContactID` 的坐标轨迹即可。
+- **聚焦后的文字输入**：本仓库专注**触控与聚焦（`0x0D`）**；点击激活输入框后，如需输入任意中英文与 Emoji，配合同家族兄弟库 **[`ios-ble-hid-unicode`](https://github.com/chenshaorong0118/ios-ble-hid-unicode)**（`Usage Page 0x10`）或标准 HID 键盘（`0x07`）即可完成全链路。
+
+```mermaid
+flowchart LR
+    A["ESP32-S3<br/>BLE HID 触控屏 (0x0D)<br/>31 字节 5 指绝对坐标报告"] -->|"Tip=1 / (x,y) / ContactID"| B["iOS HID 事件管线<br/>(由 Zoom=1× 打开路由门阀)"]
+    B -->|"原生 UITouch<br/>(无光标、无放大)"| C["前台 iOS App<br/>(点击 / 滑动 / 5指手势 / 激活输入框)"]
+    D["可选：HID Unicode (0x10)<br/>ios-ble-hid-unicode"] -.->|"直接输入 UTF-16LE 文字"| C
+```
+
+---
+
 ## 真机实测数据
 
 ### 1. iPhone 17 Pro（iOS 27，BLE HID，缩放 1×）

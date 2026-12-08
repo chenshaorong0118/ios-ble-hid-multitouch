@@ -49,6 +49,26 @@ When **Settings › Accessibility › Zoom** is enabled (kept at **1×** — no 
 
 ---
 
+## How It Works (Why Zoom = 1×?)
+
+A common misconception is that this project uses the Zoom lens/magnifier UI to move or click. **It does not.**
+
+- **Zoom (1×) is only a system gate**: Normally, iOS ignores incoming HID Touch Screen Digitizer (`Usage Page 0x0D, Usage 0x04`) reports from external BLE/USB peripherals. When **Accessibility › Zoom** is switched ON (even at **1×**, with zero visual magnification), iOS activates its accessibility digitizer routing path and translates incoming HID Touch Screen reports directly into native `UITouch` events delivered to the foreground app.
+- **No pointer movement is needed — every frame carries absolute finger contacts**: Each 31-byte BLE HID notification describes up to 5 simultaneous fingers: `5 × [TipSwitch (1b), ContactID (8b), X (0..10000), Y (0..10000)] + ContactCount (8b)`.
+  - **Tap & focus a text field**: Send `Tip=1` at the text field's `(x, y)` → hold ~45 ms → send `Tip=0` at the same `(x, y)` → send `ContactCount=0`. To iOS, this is indistinguishable from a physical finger tap, so the text field focuses immediately.
+  - **Swipe / drag**: Keep `Tip=1` while streaming interpolated `(x, y)` frames every ~12 ms, then clean-lift with `Tip=0` at the final point.
+  - **Multi-touch (`pinch`, `rotate`, 5-finger)**: Populate 2–5 contact slots (`ContactID 0..4`) in the same 31-byte frame.
+- **Typing into the focused field**: This repo handles **touch & focus (`0x0D`)**; to inject arbitrary text/Chinese/Emoji once focused, pair it with sibling repo **[`ios-ble-hid-unicode`](https://github.com/chenshaorong0118/ios-ble-hid-unicode)** (`Usage Page 0x10`) or a standard HID keyboard (`0x07`).
+
+```mermaid
+flowchart LR
+    A["ESP32-S3<br/>BLE HID Digitizer (0x0D)<br/>31-byte 5-Finger Report"] -->|"Tip=1 / (x,y) / ContactID"| B["iOS HID Event Pipeline<br/>(Unlocked by Zoom = ON at 1×)"]
+    B -->|"Native UITouch<br/>(no cursor, no zoom-in)"| C["Foreground iOS App<br/>(Tap / Swipe / Pinch / Focus Input)"]
+    D["Optional: HID Unicode (0x10)<br/>ios-ble-hid-unicode"] -.->|"Direct UTF-16LE Text"| C
+```
+
+---
+
 ## Real-Device Verification
 
 ### 1. iPhone 17 Pro (iOS 27, BLE HID, Zoom = ON 1×)
