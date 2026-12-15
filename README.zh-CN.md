@@ -124,6 +124,9 @@ arduino-cli upload  -b "$FQBN" -p <PORT> firmware/ios_ble_hid_multitouch
 ---
 
 ## 已知边界与合规说明
+
+[触控报告布局与离线校验](docs/touch-reports.zh-CN.md) · BLE 已验证五指，实际触点上限待测。
+
 - **辅助功能缩放依赖**：依赖 iOS **设置 › 辅助功能 › 缩放 = 开（1×）**，未来 iOS 系统升级可能调整缩放对 HID 触控屏报告的路由行为。
 - **硬件标识与认证**：示例固件使用 `pid.codes` 预留的本地测试专用 PnP ID（`0x1209:0x0001`），仅限研发测试。商业产品上市分发前须申请独立合法 VID/PID，并按法规完成 Bluetooth SIG Qualification 与无线电认证。
 

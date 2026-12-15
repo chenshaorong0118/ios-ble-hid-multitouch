@@ -124,6 +124,9 @@ arduino-cli upload  -b "$FQBN" -p <PORT> firmware/ios_ble_hid_multitouch
 ---
 
 ## Known Limitations & Compliance
+
+[Touch report layouts and offline checks](docs/touch-reports.md) · Five contacts verified over BLE. The upper limit remains open.
+
 - **Accessibility Zoom dependency**: Requires iOS **Settings › Accessibility › Zoom = ON** (at 1×). Future iOS updates could alter how Zoom routes HID Touch Screen digitizer reports.
 - **Hardware identifiers & certification**: This sketch uses the `pid.codes` test-only PnP ID (`0x1209:0x0001`) strictly for local prototyping. Commercial products must obtain their own VID/PID and complete applicable Bluetooth SIG Qualification and radio regulatory certifications.
 
