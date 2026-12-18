@@ -120,6 +120,8 @@ static volatile uint32_t txSent = 0, txFail = 0;
 static Orientation currentOrient = ORIENT_PORTRAIT;
 static Contact activeDown[MAX_CONTACTS];
 static int activeDownCount = 0;
+static uint32_t mtWatchdogMs = 3000;  // Auto-lift stuck contacts if no frame arrives (0 = disabled)
+static uint32_t lastTouchDownMs = 0;
 
 static uint16_t clampCoord(long v) {
   if (v < 0) return 0;
@@ -205,6 +207,7 @@ static bool sendTouchFrame(const Contact *list, int count) {
     if (list[i].tip) activeDown[down++] = list[i];
   }
   activeDownCount = down;
+  if (down > 0) lastTouchDownMs = millis();
   return sendRawContacts(list, count);
 }
 
@@ -237,12 +240,22 @@ static void gestureTap(int x, int y, int holdMs = 45) {
 
 static void gestureSwipe(int x1, int y1, int x2, int y2, int ms = 260, int steps = 20) {
   if (steps < 2) steps = 2;
+  bool settle = ms >= 350;
   int dt = max(8, ms / steps);
   for (int i = 0; i <= steps; i++) {
     float t = (float)i / (float)steps;
-    Contact c = {0, clampCoord(lroundf(x1 + (x2 - x1) * t)), clampCoord(lroundf(y1 + (y2 - y1) * t)), true, 64};
+    float p = settle ? (1.0f - (1.0f - t) * (1.0f - t)) : t;
+    Contact c = {0, clampCoord(lroundf(x1 + (x2 - x1) * p)), clampCoord(lroundf(y1 + (y2 - y1) * p)), true, 64};
     sendTouchFrame(&c, 1);
     delay(dt);
+  }
+  if (settle) {
+    // Hold briefly at the endpoint so iOS UIScrollView zeroes release velocity (prevents fling overshoot).
+    Contact end = {0, clampCoord(x2), clampCoord(y2), true, 64};
+    for (int k = 0; k < 3; k++) {
+      sendTouchFrame(&end, 1);
+      delay(40);
+    }
   }
   liftAll();
 }
@@ -410,6 +423,7 @@ static void printHelp() {
   Serial.println("  starburst <cx> <cy> <r1> <r2> [ms] [nFing] : N-finger radial spread (default 12)");
   Serial.println("  swirl <cx> <cy> <r> <deg> [ms] [nFing]     : N-finger swirl rotation (default 12)");
   Serial.println("  lift                                       : clean lift all active contacts");
+  Serial.println("  watchdog <ms|0>                            : auto-lift stale contacts after ms (default 3000, 0=off)");
 }
 
 void setup() {
@@ -479,12 +493,20 @@ static void handleLine(String cmd) {
   if (!cmd.length()) return;
 
   if (cmd == "s") {
-    Serial.printf("[STATUS] conn=%d enc=%d orient=%u map=%u sent=%lu fail=%lu mtu=%u fingers=%u bytes=%u\n",
+    Serial.printf("[STATUS] conn=%d enc=%d orient=%u map=%u sent=%lu fail=%lu mtu=%u fingers=%u bytes=%u wd=%lu\n",
                   bleConnHandle, bleEncrypted, (unsigned)currentOrient,
                   (unsigned)sizeof(multitouch12ReportMap),
                   (unsigned long)txSent, (unsigned long)txFail,
                   (unsigned)(bleConnHandle < 0 ? 0 : ble_att_mtu(bleConnHandle)),
-                  (unsigned)MAX_CONTACTS, (unsigned)TOUCH_REPORT_LEN);
+                  (unsigned)MAX_CONTACTS, (unsigned)TOUCH_REPORT_LEN, (unsigned long)mtWatchdogMs);
+    return;
+  }
+  if (cmd.startsWith("watchdog ")) {
+    long wd = -1;
+    if (sscanf(cmd.c_str(), "watchdog %ld", &wd) == 1 && wd >= 0 && wd <= 60000) {
+      mtWatchdogMs = (uint32_t)wd;
+      Serial.printf("[OK] watchdog=%lu\n", (unsigned long)mtWatchdogMs);
+    }
     return;
   }
   if (cmd == "h" || cmd == "?") {
@@ -562,6 +584,11 @@ void loop() {
     } else if (lineBuf.length() < 512) {
       lineBuf += c;
     }
+  }
+  if (mtWatchdogMs > 0 && activeDownCount > 0 && bleConnHandle >= 0 &&
+      (uint32_t)(millis() - lastTouchDownMs) >= mtWatchdogMs) {
+    liftAll();
+    Serial.println("[WD] auto-lifted stale contacts");
   }
   delay(5);
 }
